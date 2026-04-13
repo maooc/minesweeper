@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>扫雷</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: #2c3e50;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        h1 {
+            color: #ecf0f1;
+            margin-bottom: 20px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+        }
+        .game-info {
+            display: flex;
+            gap: 30px;
+            margin-bottom: 15px;
+            color: #ecf0f1;
+            font-size: 18px;
+        }
+        .game-info span {
+            background: #34495e;
+            padding: 8px 20px;
+            border-radius: 5px;
+        }
+        #gameBoard {
+            display: grid;
+            gap: 2px;
+            background: #7f8c8d;
+            padding: 5px;
+            border-radius: 5px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+        }
+        .cell {
+            width: 30px;
+            height: 30px;
+            background: #bdc3c7;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 3px;
+            transition: background 0.1s;
+            user-select: none;
+        }
+        .cell:hover:not(.revealed):not(.flagged) {
+            background: #aab7b8;
+        }
+        .cell.revealed {
+            background: #ecf0f1;
+            cursor: default;
+        }
+        .cell.flagged {
+            background: #f39c12;
+            color: white;
+        }
+        .cell.mine {
+            background: #e74c3c;
+            color: white;
+        }
+        .cell.mine-revealed {
+            background: #c0392b;
+        }
+        .cell[data-num="1"] { color: #3498db; }
+        .cell[data-num="2"] { color: #27ae60; }
+        .cell[data-num="3"] { color: #e74c3c; }
+        .cell[data-num="4"] { color: #9b59b6; }
+        .cell[data-num="5"] { color: #f39c12; }
+        .cell[data-num="6"] { color: #1abc9c; }
+        .cell[data-num="7"] { color: #34495e; }
+        .cell[data-num="8"] { color: #7f8c8d; }
+        
+        .btn {
+            margin-top: 20px;
+            padding: 12px 30px;
+            font-size: 16px;
+            background: #3498db;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .btn:hover {
+            background: #2980b9;
+        }
+        .difficulty {
+            margin-bottom: 15px;
+        }
+        .difficulty select {
+            padding: 8px 15px;
+            font-size: 14px;
+            border-radius: 5px;
+            border: none;
+            cursor: pointer;
+        }
+        .message {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 30px 50px;
+            border-radius: 10px;
+            font-size: 24px;
+            display: none;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+    <h1>扫雷</h1>
+    
+    <div class="difficulty">
+        <select id="difficulty" onchange="changeDifficulty()">
+            <option value="easy">简单 (9x9, 10雷)</option>
+            <option value="medium">中等 (16x16, 40雷)</option>
+            <option value="hard">困难 (30x16, 99雷)</option>
+        </select>
+    </div>
+    
+    <div class="game-info">
+        <span>💣 <span id="minesLeft">10</span></span>
+        <span>⏱️ <span id="time">0</span></span>
+    </div>
+    
+    <div id="gameBoard"></div>
+    
+    <button class="btn" onclick="resetGame()">重新开始</button>
+    
+    <div class="message" id="message"></div>
+
+    <script>
+        const DIFFICULTY = {
+            easy: { rows: 9, cols: 9, mines: 10 },
+            medium: { rows: 16, cols: 16, mines: 40 },
+            hard: { rows: 16, cols: 30, mines: 99 }
+        };
+
+        let currentDifficulty = 'easy';
+        let board = [];
+        let revealed = [];
+        let flagged = [];
+        let minesLeft = 10;
+        let timeElapsed = 0;
+        let timer = null;
+        let gameStarted = false;
+        let gameOver = false;
+
+        function initGame() {
+            const config = DIFFICULTY[currentDifficulty];
+            const { rows, cols, mines } = config;
+
+            board = [];
+            revealed = [];
+            flagged = [];
+            minesLeft = mines;
+            timeElapsed = 0;
+            gameStarted = false;
+            gameOver = false;
+
+            for (let r = 0; r < rows; r++) {
+                board[r] = [];
+                revealed[r] = [];
+                flagged[r] = [];
+                for (let c = 0; c < cols; c++) {
+                    board[r][c] = 0;
+                    revealed[r][c] = false;
+                    flagged[r][c] = false;
+                }
+            }
+
+            document.getElementById('gameBoard').style.gridTemplateColumns = `repeat(${cols}, 30px)`;
+            document.getElementById('gameBoard').style.gridTemplateRows = `repeat(${rows}, 30px)`;
+            document.getElementById('gameBoard').innerHTML = '';
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.dataset.row = r;
+                    cell.dataset.col = c;
+                    cell.addEventListener('click', () => handleClick(r, c));
+                    cell.addEventListener('contextmenu', (e) => handleRightClick(e, r, c));
+                    document.getElementById('gameBoard').appendChild(cell);
+                }
+            }
+
+            updateUI();
+            stopTimer();
+            document.getElementById('message').style.display = 'none';
+        }
+
+        function placeMines(firstRow, firstCol) {
+            const config = DIFFICULTY[currentDifficulty];
+            let minesPlaced = 0;
+
+            while (minesPlaced < config.mines) {
+                const r = Math.floor(Math.random() * config.rows);
+                const c = Math.floor(Math.random() * config.cols);
+
+                const isNearFirstClick = Math.abs(r - firstRow) <= 1 && Math.abs(c - firstCol) <= 1;
+
+                if (board[r][c] !== -1 && !isNearFirstClick) {
+                    board[r][c] = -1;
+                    minesPlaced++;
+                }
+            }
+
+            for (let r = 0; r < config.rows; r++) {
+                for (let c = 0; c < config.cols; c++) {
+                    if (board[r][c] !== -1) {
+                        board[r][c] = countAdjacentMines(r, c);
+                    }
+                }
+            }
+        }
+
+        function countAdjacentMines(row, col) {
+            const config = DIFFICULTY[currentDifficulty];
+            let count = 0;
+
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    if (dr === 0 && dc === 0) continue;
+                    const nr = row + dr;
+                    const nc = col + dc;
+                    if (nr >= 0 && nr < config.rows && nc >= 0 && nc < config.cols) {
+                        if (board[nr][nc] === -1) {
+                            count++;
+                        }
+                    }
+                }
+            }
+            return count;
+        }
+
+        function handleClick(row, col) {
+            if (gameOver || flagged[row][col] || revealed[row][col]) return;
+
+            if (!gameStarted) {
+                gameStarted = true;
+                placeMines(row, col);
+                startTimer();
+            }
+
+            if (board[row][col] === -1) {
+                revealMines();
+                gameOver = true;
+                showMessage('💥 游戏结束!', false);
+                stopTimer();
+            } else {
+                revealCell(row, col);
+                checkWin();
+            }
+            updateUI();
+        }
+
+        function handleRightClick(e, row, col) {
+            e.preventDefault();
+            if (gameOver || revealed[row][col]) return;
+
+            if (!gameStarted) {
+                gameStarted = true;
+                placeMines(row, col);
+                startTimer();
+            }
+
+            flagged[row][col] = !flagged[row][col];
+            
+            const config = DIFFICULTY[currentDifficulty];
+            minesLeft = config.mines - flagged.flat().filter(f => f).length;
+            
+            updateUI();
+        }
+
+        function revealCell(row, col) {
+            const config = DIFFICULTY[currentDifficulty];
+            
+            if (row < 0 || row >= config.rows || col < 0 || col >= config.cols) return;
+            if (revealed[row][col] || flagged[row][col]) return;
+
+            revealed[row][col] = true;
+
+            if (board[row][col] === 0) {
+                for (let dr = -1; dr <= 1; dr++) {
+                    for (let dc = -1; dc <= 1; dc++) {
+                        if (dr !== 0 || dc !== 0) {
+                            revealCell(row + dr, col + dc);
+                        }
+                    }
+                }
+            }
+        }
+
+        function revealMines() {
+            const config = DIFFICULTY[currentDifficulty];
+            
+            for (let r = 0; r < config.rows; r++) {
+                for (let c = 0; c < config.cols; c++) {
+                    if (board[r][c] === -1) {
+                        const cell = document.querySelector(`.cell[data-row="${r}"][data-col="${c}"]`);
+                        cell.classList.add('mine-revealed');
+                        cell.textContent = '💣';
+                    }
+                }
+            }
+        }
+
+        function checkWin() {
+            const config = DIFFICULTY[currentDifficulty];
+            let revealedCount = 0;
+
+            for (let r = 0; r < config.rows; r++) {
+                for (let c = 0; c < config.cols; c++) {
+                    if (revealed[r][c]) revealedCount++;
+                }
+            }
+
+            const totalCells = config.rows * config.cols;
+            if (revealedCount === totalCells - config.mines) {
+                gameOver = true;
+                showMessage('🎉 恭喜获胜!', true);
+                stopTimer();
+            }
+        }
+
+        function startTimer() {
+            timer = setInterval(() => {
+                timeElapsed++;
+                document.getElementById('time').textContent = timeElapsed;
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (timer) {
+                clearInterval(timer);
+                timer = null;
+            }
+        }
+
+        function updateUI() {
+            const config = DIFFICULTY[currentDifficulty];
+            
+            document.getElementById('minesLeft').textContent = minesLeft;
+            document.getElementById('time').textContent = timeElapsed;
+
+            for (let r = 0; r < config.rows; r++) {
+                for (let c = 0; c < config.cols; c++) {
+                    const cell = document.querySelector(`.cell[data-row="${r}"][data-col="${c}"]`);
+                    
+                    cell.classList.remove('revealed', 'flagged', 'mine');
+                    cell.textContent = '';
+                    cell.removeAttribute('data-num');
+
+                    if (revealed[r][c]) {
+                        cell.classList.add('revealed');
+                        if (board[r][c] === -1) {
+                            cell.classList.add('mine');
+                            cell.textContent = '💣';
+                        } else if (board[r][c] > 0) {
+                            cell.textContent = board[r][c];
+                            cell.dataset.num = board[r][c];
+                        }
+                    } else if (flagged[r][c]) {
+                        cell.classList.add('flagged');
+                        cell.textContent = '🚩';
+                    }
+                }
+            }
+        }
+
+        function showMessage(text, win) {
+            const msg = document.getElementById('message');
+            msg.textContent = text;
+            msg.style.display = 'block';
+            msg.style.color = win ? '#2ecc71' : '#e74c3c';
+        }
+
+        function resetGame() {
+            initGame();
+        }
+
+        function changeDifficulty() {
+            currentDifficulty = document.getElementById('difficulty').value;
+            initGame();
+        }
+
+        initGame();
+    </script>
+</body>
+</html>
