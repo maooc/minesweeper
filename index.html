@@ -275,12 +275,6 @@
             e.preventDefault();
             if (gameOver || revealed[row][col]) return;
 
-            if (!gameStarted) {
-                gameStarted = true;
-                placeMines(row, col);
-                startTimer();
-            }
-
             flagged[row][col] = !flagged[row][col];
             
             const config = DIFFICULTY[currentDifficulty];
