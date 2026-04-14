@@ -214,9 +214,10 @@
                 const r = Math.floor(Math.random() * config.rows);
                 const c = Math.floor(Math.random() * config.cols);
 
+                const isFirstClick = r === firstRow && c === firstCol;
                 const isNearFirstClick = Math.abs(r - firstRow) <= 1 && Math.abs(c - firstCol) <= 1;
 
-                if (board[r][c] !== -1 && !isNearFirstClick) {
+                if (board[r][c] !== -1 && !isFirstClick && !isNearFirstClick) {
                     board[r][c] = -1;
                     minesPlaced++;
                 }
@@ -275,16 +276,13 @@
             e.preventDefault();
             if (gameOver || revealed[row][col]) return;
 
-            if (!gameStarted) {
-                gameStarted = true;
-                placeMines(row, col);
-                startTimer();
-            }
-
             flagged[row][col] = !flagged[row][col];
             
-            const config = DIFFICULTY[currentDifficulty];
-            minesLeft = config.mines - flagged.flat().filter(f => f).length;
+            if (flagged[row][col]) {
+                minesLeft--;
+            } else {
+                minesLeft++;
+            }
             
             updateUI();
         }
